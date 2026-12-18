@@ -621,13 +621,45 @@ app.put('/api/clientes/:id/toggle-publicidad', async (req, res) => {
   }
 });
 
-// 2.05 Crear o Actualizar Paquete Prepago de un Cliente
+function puedeGestionarPaquete(user) {
+  if (!user) return false;
+  const rol = (user.rol || '').toLowerCase();
+  const uname = (user.username || '').toLowerCase();
+  const nom = (user.nombre || '').toLowerCase();
+  return rol === 'admin' || rol === 'recepcionista' || uname.includes('laura') || nom.includes('laura');
+}
+
+// 2.05 Crear o Actualizar Paquete Prepago de un Cliente (Admin, Recepción y perfil Laura)
 app.put('/api/clientes/:id/paquete', async (req, res) => {
   try {
+    const authUser = await getAuthUser(req);
+    if (!puedeGestionarPaquete(authUser)) {
+      return res.status(403).json({
+        success: false,
+        error: 'Acceso denegado: Solo el Administrador, Recepción o perfil Laura pueden activar o actualizar paquetes prepago.'
+      });
+    }
+
     const { id } = req.params;
-    const { activo, nombre, zonas, sesionesTotales, sesionesRestantes, sesionesRealizadas, precioTotalPagado } = req.body;
+    const {
+      activo,
+      nombre,
+      zonas,
+      sesionesTotales,
+      sesionesRestantes,
+      sesionesRealizadas,
+      precioTotalPagado,
+      fechaAdquisicion,
+      citaId,
+      registrarVentaCaja,
+      valorCobroCaja,
+      metodoPago
+    } = req.body;
+
     const cliente = await Client.findById(id);
     if (!cliente) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    let ventaCreada = null;
 
     if (activo === false) {
       if (cliente.paqueteActivo && cliente.paqueteActivo.activo) {
@@ -643,23 +675,130 @@ app.put('/api/clientes/:id/paquete', async (req, res) => {
           fechaFinalizacion: getFechaHoy()
         });
       }
+      // Desmarcar paquete en citas pendientes abiertas
+      await Appointment.updateMany(
+        { clienteId: cliente._id, estado: { $in: ['Pendiente', 'Listo para Facturar'] } },
+        { $set: { esPaquete: false, zonasPaquete: [] } }
+      );
     } else {
-      const sTot = Number(sesionesTotales) || 6;
-      const sRest = sesionesRestantes !== undefined ? Number(sesionesRestantes) : sTot;
+      const zPaq = Array.isArray(zonas) ? zonas : [];
+      if (zPaq.length === 0) {
+        return res.status(400).json({ success: false, error: 'Debes seleccionar al menos una zona para el paquete.' });
+      }
+
+      // Validar apertura de caja si se solicitó registrar ingreso/diferencia en caja
+      const montoCaja = registrarVentaCaja ? Math.max(0, Number(valorCobroCaja) || 0) : 0;
+      if (registrarVentaCaja && montoCaja > 0) {
+        const config = await getOrCreateConfig();
+        if (!isCajaAbierta(config)) {
+          return res.status(400).json({
+            success: false,
+            cajaCerrada: true,
+            error: 'La caja se encuentra CERRADA. Abre la caja primero o desmarca "Registrar pago en Caja ahora".'
+          });
+        }
+      }
+
+      const sTot = Math.max(1, Number(sesionesTotales) || 6);
+      let sReal = 0;
+      let sRest = sTot;
+
+      if (sesionesRealizadas !== undefined && sesionesRestantes === undefined) {
+        sReal = Math.max(0, Math.min(sTot, Number(sesionesRealizadas) || 0));
+        sRest = Math.max(0, sTot - sReal);
+      } else if (sesionesRestantes !== undefined) {
+        sRest = Math.max(0, Math.min(sTot, Number(sesionesRestantes) || 0));
+        sReal = sesionesRealizadas !== undefined
+          ? Math.max(0, Math.min(sTot, Number(sesionesRealizadas) || 0))
+          : Math.max(0, sTot - sRest);
+      }
+
+      const precioFinal = Number(precioTotalPagado) || 0;
+      const fechaFinal = (fechaAdquisicion && String(fechaAdquisicion).trim())
+        ? String(fechaAdquisicion).trim().slice(0, 10)
+        : ((cliente.paqueteActivo && cliente.paqueteActivo.fechaAdquisicion) || getFechaHoy());
+
       cliente.paqueteActivo = {
         activo: sRest > 0,
-        nombre: nombre || `Paquete (${sTot} sesiones): ${(zonas || []).join(', ')}`,
-        zonas: Array.isArray(zonas) ? zonas : [],
+        nombre: nombre || `Paquete (${sTot} ${sTot === 1 ? 'sesión' : 'sesiones'}): ${zPaq.join(', ')}`,
+        zonas: zPaq,
         sesionesTotales: sTot,
-        sesionesRestantes: Math.max(0, sRest),
-        sesionesRealizadas: Number(sesionesRealizadas || 0),
-        precioTotalPagado: Number(precioTotalPagado) || 0,
-        fechaAdquisicion: (cliente.paqueteActivo && cliente.paqueteActivo.fechaAdquisicion) || getFechaHoy()
+        sesionesRestantes: sRest,
+        sesionesRealizadas: sReal,
+        precioTotalPagado: precioFinal,
+        fechaAdquisicion: fechaFinal
       };
+
+      if (sRest === 0) {
+        cliente.historialPaquetes = cliente.historialPaquetes || [];
+        cliente.historialPaquetes.push({
+          nombre: cliente.paqueteActivo.nombre,
+          zonas: zPaq,
+          sesionesTotales: sTot,
+          sesionesRealizadas: sReal,
+          precioTotalPagado: precioFinal,
+          fechaAdquisicion: fechaFinal,
+          fechaFinalizacion: getFechaHoy()
+        });
+      }
+
+      // Nota: cliente.contadorServicios (sesiones por zona) se conserva intacto y seguirá sumando +1 por zona en cada cita completada.
+
+      // Sincronizar citas abiertas (Pendiente / Listo para Facturar) del cliente con las zonas del paquete
+      if (sRest > 0) {
+        const citasAbiertas = await Appointment.find({
+          clienteId: cliente._id,
+          estado: { $in: ['Pendiente', 'Listo para Facturar'] }
+        });
+        for (const cAb of citasAbiertas) {
+          const zCubiertas = (cAb.zonas || []).filter(z => zPaq.includes(z));
+          cAb.zonasPaquete = zCubiertas;
+          cAb.esPaquete = zCubiertas.length > 0;
+          await cAb.save();
+        }
+      }
+
+      // Si se activó desde una cita específica (incluso ya Completada), marcar referencia en esa cita
+      if (citaId && mongoose.Types.ObjectId.isValid(citaId)) {
+        const citaRef = await Appointment.findById(citaId);
+        if (citaRef) {
+          citaRef.esCompraPaquete = true;
+          citaRef.detallesPaquete = { sesionesTotales: sTot, precioTotal: precioFinal };
+          if (citaRef.estado !== 'Completada' && sRest > 0) {
+            const zCub = (citaRef.zonas || []).filter(z => zPaq.includes(z));
+            citaRef.zonasPaquete = zCub;
+            citaRef.esPaquete = zCub.length > 0;
+          }
+          await citaRef.save();
+        }
+      }
+
+      // Registrar pago/diferencia del paquete en Caja si fue solicitado
+      if (registrarVentaCaja && montoCaja > 0) {
+        const metodoFinal = (metodoPago && String(metodoPago).trim()) ? String(metodoPago).trim() : 'Efectivo';
+        const esEf = metodoFinal.toLowerCase().includes('efectivo');
+        const vBruto = esEf ? montoCaja : Math.round(montoCaja / 1.19);
+        const vIva = esEf ? 0 : Math.max(0, montoCaja - vBruto);
+
+        ventaCreada = await Sale.create({
+          fecha: getFechaHoy(),
+          hora: getHoraActual(),
+          cliente: cliente.nombre,
+          concepto: `Paquete Prepago (${sTot} ses.): ${zPaq.join(', ')}${sReal > 0 ? ` [Incluye ${sReal} ses. ya realizada(s)]` : ''}`,
+          metodo: metodoFinal,
+          operaria: authUser.nombre || 'Recepción',
+          valor: montoCaja,
+          valorBruto: vBruto,
+          valorIva: vIva,
+          pagos: [{ metodo: metodoFinal, valor: montoCaja, valorBruto: vBruto, valorIva: vIva }]
+        });
+        console.log(`💰 Pago de Paquete registrado en caja para ${cliente.nombre}: $${montoCaja} (${metodoFinal})`);
+      }
     }
+
     await cliente.save();
-    console.log(`✓ Paquete actualizado para ${cliente.nombre}: activo=${cliente.paqueteActivo?.activo}, restan=${cliente.paqueteActivo?.sesionesRestantes}`);
-    res.json({ success: true, cliente });
+    console.log(`✓ Paquete actualizado para ${cliente.nombre} por ${authUser.nombre}: activo=${cliente.paqueteActivo?.activo}, realizadas=${cliente.paqueteActivo?.sesionesRealizadas}, restan=${cliente.paqueteActivo?.sesionesRestantes}`);
+    res.json({ success: true, cliente, venta: ventaCreada });
   } catch (error) {
     console.error('Error al actualizar paquete:', error);
     res.status(500).json({ success: false, error: error.message });

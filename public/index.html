@@ -2572,12 +2572,12 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
     </div>
   </div>
 
-  <!-- Modal: Solicitar / Autorizar Cambio o Adición de Zonas -->
+  <!-- Modal: Solicitar / Autorizar Cambio o Adición de Zonas y Paquete -->
   <div id="modalSolicitudCambioZonas" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3 sm:p-4 text-xs">
     <div class="bg-white max-w-xl w-full border border-brand-border rounded-sm shadow-2xl p-5 sm:p-6 space-y-4 max-h-[92vh] overflow-y-auto">
       <div class="flex justify-between items-center border-b border-brand-border pb-3">
         <h3 class="text-sm font-black uppercase tracking-wider flex items-center gap-2 text-black">
-          <i data-lucide="layers" class="w-4 h-4 text-purple-700"></i> Actualizar / Agregar Otra Zona
+          <i data-lucide="layers" class="w-4 h-4 text-purple-700"></i> Actualizar Sesión / Zonas o Paquete
         </h3>
         <button onclick="closeModal('modalSolicitudCambioZonas')" class="text-brand-gray hover:text-black">
           <i data-lucide="x" class="w-5 h-5"></i>
@@ -2629,7 +2629,7 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
       <!-- Resumen de Cambios / Comparador -->
       <div class="p-3 bg-purple-50/70 border border-purple-200 rounded-sm space-y-1.5">
         <div class="flex justify-between items-center">
-          <span class="text-[11px] font-bold uppercase tracking-wider text-purple-950">Resumen del Cambio:</span>
+          <span class="text-[11px] font-bold uppercase tracking-wider text-purple-950">Resumen del Cambio de Zonas:</span>
           <span class="text-xs font-bold text-purple-900" id="solicitudModalConteoZonas">0 zonas</span>
         </div>
         <div id="solicitudModalDiffZonas" class="text-xs space-y-1">
@@ -2637,10 +2637,98 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
         </div>
       </div>
 
+      <!-- Bloque: Adquirir / Actualizar Paquete Prepago (Admin, Recepción y Laura) -->
+      <div id="solicitudBloquePaquete" class="hidden border-2 border-purple-300 bg-purple-50/60 rounded-sm p-3.5 space-y-3">
+        <label class="flex items-start gap-2.5 cursor-pointer select-none">
+          <input type="checkbox" id="solicitudChkActivarPaquete" onchange="onTogglePaqueteEnSolicitud()" class="w-4 h-4 mt-0.5 accent-purple-700 cursor-pointer rounded-xs">
+          <div class="flex-1">
+            <span class="text-xs font-black uppercase tracking-wider text-purple-950 flex items-center gap-1.5">
+              <i data-lucide="package" class="w-4 h-4 text-purple-700"></i>
+              ¿La clienta decidió adquirir o actualizar un Paquete Prepago?
+            </span>
+            <span class="text-[11px] text-purple-900 block mt-0.5">
+              Activa su paquete incluso si ya realizó una sesión. Sus contadores de sesiones por zona se mantienen intactos y seguirán sumando automáticamente.
+            </span>
+          </div>
+        </label>
+
+        <div id="solicitudCamposPaquete" class="hidden space-y-3 pt-2 border-t border-purple-200">
+          <!-- Info estado actual y contador por zona -->
+          <div id="solicitudPaqInfoPrevio" class="p-2.5 bg-white border border-purple-200 rounded-xs text-[11px] text-neutral-800 space-y-1"></div>
+
+          <!-- Zonas cubiertas por el paquete -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label class="block uppercase tracking-wider text-purple-950 font-bold text-[10px]">Zonas cubiertas por el paquete *</label>
+              <button type="button" onclick="copiarZonasCitaAPaqueteSolicitud()" class="text-[10px] font-bold text-purple-700 hover:text-black underline">
+                Usar zonas de esta cita
+              </button>
+            </div>
+            <div id="solicitudPaqGridZonas" class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-36 overflow-y-auto p-2 bg-white border border-purple-200 rounded-sm"></div>
+          </div>
+
+          <!-- Contadores del paquete -->
+          <div class="grid grid-cols-2 gap-3 bg-white p-2.5 rounded-sm border border-purple-200">
+            <div>
+              <label class="block uppercase tracking-wider text-purple-950 font-bold text-[10px] mb-1">Sesiones Totales *</label>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="ajustarPaqSolicitud('totales', -1)" class="w-7 h-7 bg-neutral-50 border border-purple-300 font-bold text-xs rounded-sm hover:bg-purple-100">-</button>
+                <input type="number" id="solicitudPaqTotales" value="6" min="1" max="30" oninput="actualizarResumenPaqueteSolicitud()" class="w-14 text-center border border-purple-300 p-1 rounded-sm font-bold bg-white">
+                <button type="button" onclick="ajustarPaqSolicitud('totales', 1)" class="w-7 h-7 bg-neutral-50 border border-purple-300 font-bold text-xs rounded-sm hover:bg-purple-100">+</button>
+              </div>
+            </div>
+            <div>
+              <label class="block uppercase tracking-wider text-purple-950 font-bold text-[10px] mb-1">Sesiones ya Realizadas</label>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="ajustarPaqSolicitud('realizadas', -1)" class="w-7 h-7 bg-neutral-50 border border-purple-300 font-bold text-xs rounded-sm hover:bg-purple-100">-</button>
+                <input type="number" id="solicitudPaqRealizadas" value="1" min="0" max="30" oninput="actualizarResumenPaqueteSolicitud()" class="w-14 text-center border border-purple-300 p-1 rounded-sm font-bold bg-white">
+                <button type="button" onclick="ajustarPaqSolicitud('realizadas', 1)" class="w-7 h-7 bg-neutral-50 border border-purple-300 font-bold text-xs rounded-sm hover:bg-purple-100">+</button>
+              </div>
+            </div>
+            <div class="col-span-2 flex items-center justify-between pt-1.5 border-t border-purple-100 text-[11px]">
+              <span id="solicitudPaqNotaRealizadas" class="text-purple-900">Las sesiones ya hechas se descuentan del paquete sin alterar el contador por zona.</span>
+              <span id="solicitudPaqRestantesBadge" class="px-2 py-0.5 rounded-full bg-purple-700 text-white font-bold text-[10px] whitespace-nowrap">Restan 5 de 6</span>
+            </div>
+          </div>
+
+          <!-- Precio total y opción de registrar cobro en caja -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block uppercase tracking-wider text-purple-950 font-bold text-[10px] mb-1">Precio Total del Paquete ($ COP)</label>
+              <input type="number" id="solicitudPaqPrecio" min="0" step="1000" placeholder="Ej: 300000" class="w-full border border-purple-300 p-2 rounded-sm font-mono font-bold bg-white">
+            </div>
+            <div class="flex items-end">
+              <label class="flex items-center gap-2 p-2 bg-white border border-purple-200 rounded-sm cursor-pointer w-full">
+                <input type="checkbox" id="solicitudPaqRegistrarCaja" onchange="onToggleRegistrarCajaPaqSolicitud()" class="w-4 h-4 accent-emerald-600 cursor-pointer">
+                <span class="text-[11px] font-bold text-emerald-900">Registrar pago / diferencia en Caja ahora</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Campos de registro en caja (opcional) -->
+          <div id="solicitudPaqCamposCaja" class="hidden grid grid-cols-2 gap-3 bg-emerald-50/70 p-2.5 rounded-sm border border-emerald-300">
+            <div>
+              <label class="block uppercase tracking-wider text-emerald-950 font-bold text-[10px] mb-1">Monto a ingresar en Caja ($ COP) *</label>
+              <input type="number" id="solicitudPaqMontoCaja" min="0" step="1000" placeholder="Ej: 250000" class="w-full border border-emerald-400 p-1.5 rounded-sm font-mono font-bold bg-white">
+            </div>
+            <div>
+              <label class="block uppercase tracking-wider text-emerald-950 font-bold text-[10px] mb-1">Medio de Pago *</label>
+              <select id="solicitudPaqMetodoCaja" class="w-full border border-emerald-400 p-1.5 rounded-sm font-semibold bg-white text-xs">
+                <option value="Efectivo">Efectivo</option>
+                <option value="Transferencia">Transferencia</option>
+                <option value="Tarjeta Débito">Tarjeta Débito</option>
+                <option value="Tarjeta Crédito">Tarjeta Crédito</option>
+                <option value="Crédito Addi">Crédito Addi</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- Motivo o Justificación -->
       <div>
         <label class="block uppercase tracking-wider text-brand-gray font-bold text-[10px] mb-1">Motivo o Justificación (Opcional):</label>
-        <textarea id="solicitudModalMotivo" rows="2" placeholder="Ej: La clienta solicitó agregar Cuello en la cabina; o la operaria realizó una zona adicional no contemplada inicialmente..." class="w-full border border-brand-border p-2 text-xs rounded-sm focus:border-black outline-none bg-white"></textarea>
+        <textarea id="solicitudModalMotivo" rows="2" placeholder="Ej: La clienta decidió adquirir paquete de 6 sesiones después de su primera sesión; o se agregó una zona adicional..." class="w-full border border-brand-border p-2 text-xs rounded-sm focus:border-black outline-none bg-white"></textarea>
       </div>
 
       <div class="pt-3 border-t border-brand-border flex justify-end items-center gap-2">
@@ -4096,8 +4184,8 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
               <button type="button" onclick="abrirModalTratamientoAdicional('${cita._id}')" class="w-full bg-purple-50 hover:bg-purple-100 text-purple-950 border border-purple-200 hover:border-purple-300 py-1.5 px-3 text-xs font-bold uppercase tracking-wider rounded-sm flex items-center justify-center gap-1.5 transition shadow-2xs">
                 <i data-lucide="sparkles" class="w-3.5 h-3.5 text-purple-600"></i> + Tratamiento Adicional
               </button>
-              <button type="button" onclick="abrirModalSolicitudCambioZonas('${cita._id}')" class="w-full bg-white hover:bg-neutral-100 text-black border border-brand-border py-1.5 px-3 text-xs font-bold uppercase tracking-wider rounded-sm flex items-center justify-center gap-1.5 transition shadow-2xs" title="Actualizar o agregar zonas a esta cita (incluso si ya fue finalizada o facturada)">
-                <i data-lucide="layers" class="w-3.5 h-3.5 text-purple-700"></i> Actualizar / Agregar Otra Zona
+              <button type="button" onclick="abrirModalSolicitudCambioZonas('${cita._id}')" class="w-full bg-white hover:bg-neutral-100 text-black border border-brand-border py-1.5 px-3 text-xs font-bold uppercase tracking-wider rounded-sm flex items-center justify-center gap-1.5 transition shadow-2xs" title="Actualizar zonas o activar paquete prepago (incluso si ya se realizó la sesión)">
+                <i data-lucide="layers" class="w-3.5 h-3.5 text-purple-700"></i> Actualizar / Zonas o Paquete
               </button>
 
               ${esFacturar ? `
@@ -6073,7 +6161,21 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
     }
 
     // --- GESTIÓN DE PAQUETE PREPAGO CLIENTE ---
+    function puedeGestionarPaqueteUI(session) {
+      if (!session) return false;
+      const rol = (session.rol || '').toLowerCase();
+      const uname = (session.username || '').toLowerCase();
+      const nom = (session.nombre || '').toLowerCase();
+      return rol === 'admin' || rol === 'recepcionista' || uname.includes('laura') || nom.includes('laura');
+    }
+
     function abrirModalPaqueteCliente(clienteId) {
+      const session = obtenerSesion();
+      if (!puedeGestionarPaqueteUI(session)) {
+        alert('Acceso denegado: Solo el Administrador, Recepción o perfil Laura pueden gestionar paquetes prepago.');
+        return;
+      }
+
       const cliente = appState.clientes.find(c => c._id == clienteId);
       if (!cliente) return;
 
@@ -6166,6 +6268,7 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
       const clienteId = document.getElementById('paqModalClienteId').value;
       const sesionesTotales = Number(document.getElementById('paqModalSesionesTotales').value || 6);
       const sesionesRestantes = Number(document.getElementById('paqModalSesionesRestantes').value || 0);
+      const sesionesRealizadas = Math.max(0, sesionesTotales - sesionesRestantes);
       const precioTotalPagado = Number(document.getElementById('paqModalPrecio').value || 0);
       const fechaAdquisicion = document.getElementById('paqModalFecha').value || appState.fechaHoy;
 
@@ -6181,6 +6284,7 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
         zonas,
         sesionesTotales,
         sesionesRestantes,
+        sesionesRealizadas,
         precioTotalPagado,
         fechaAdquisicion
       };
@@ -10715,12 +10819,14 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
       }
     }
 
-    // ── GESTIÓN DE SOLICITUDES Y AUTORIZACIÓN DE ZONAS (ADMIN / RECEPCIÓN / CABINA) ──
+    // ── GESTIÓN DE SOLICITUDES Y AUTORIZACIÓN DE ZONAS Y PAQUETES (ADMIN / RECEPCIÓN / LAURA / CABINA) ──
     let solicitudZonasState = {
       citaId: null,
       zonasOriginales: [],
       zonasSeleccionadas: [],
-      cita: null
+      zonasPaqueteSeleccionadas: [],
+      cita: null,
+      cliente: null
     };
 
     let tabNotificacionesAdminActivo = 'pendientes';
@@ -10732,12 +10838,14 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
         return;
       }
 
+      const cliente = (appState.clientes || []).find(c => String(c._id) === String(cita.clienteId)) || null;
+
       solicitudZonasState.citaId = citaId;
       solicitudZonasState.cita = cita;
+      solicitudZonasState.cliente = cliente;
       solicitudZonasState.zonasOriginales = Array.isArray(cita.zonas) ? [...cita.zonas] : [];
       solicitudZonasState.zonasSeleccionadas = [...solicitudZonasState.zonasOriginales];
 
-      const cliente = (appState.clientes || []).find(c => String(c._id) === String(cita.clienteId));
       const tel = cliente ? (cliente.telefono || cita.clienteTelefono) : cita.clienteTelefono;
 
       const elCliente = document.getElementById('solicitudModalCliente');
@@ -10765,18 +10873,19 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
 
       const session = obtenerSesion();
       const esAdmin = session && session.rol === 'admin';
+      const puedePaquete = puedeGestionarPaqueteUI(session);
       const avisoRol = document.getElementById('solicitudModalRolAviso');
-      const btnTxt = document.getElementById('solicitudModalBtnTxt');
 
-      if (avisoRol && btnTxt) {
+      if (avisoRol) {
         if (esAdmin) {
           avisoRol.className = 'p-2.5 rounded-xs text-[11px] leading-relaxed bg-purple-100/90 text-purple-950 border border-purple-200';
-          avisoRol.innerHTML = `<strong>🛡 Modo Administrador:</strong> Tienes permisos de autorización directa. Los cambios que guardes se aplicarán de inmediato a la cita${cita.estado === 'Completada' ? ' y las nuevas zonas se abonarán al historial de sesiones del paciente' : ''}.`;
-          btnTxt.textContent = 'Guardar y Autorizar Cambio';
+          avisoRol.innerHTML = `<strong>🛡 Modo Administrador:</strong> Tienes permisos directos para actualizar zonas y activar/modificar paquetes prepago${cita.estado === 'Completada' ? ' (conservando y sumando las sesiones por zona del paciente)' : ''}.`;
+        } else if (puedePaquete) {
+          avisoRol.className = 'p-2.5 rounded-xs text-[11px] leading-relaxed bg-purple-50 text-purple-950 border border-purple-200';
+          avisoRol.innerHTML = `<strong>📦 Modo Recepción / Laura:</strong> Puedes <strong>activar o actualizar directamente un Paquete Prepago</strong> para la clienta (incluso si ya se hizo una sesión). Si modificas las zonas de la cita, se enviará solicitud de autorización al Administrador.`;
         } else {
           avisoRol.className = 'p-2.5 rounded-xs text-[11px] leading-relaxed bg-amber-50 text-amber-900 border border-amber-200';
           avisoRol.innerHTML = `<strong>🔔 Solicitud con Notificación al Administrador:</strong> Al enviar, se creará una solicitud pendiente. El Administrador recibirá una alerta inmediata con campana y banner para revisar y autorizar este cambio.`;
-          btnTxt.textContent = 'Enviar Solicitud al Admin';
         }
       }
 
@@ -10792,14 +10901,212 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
         }
       }
 
-      // Renderizar Grid de Selección
+      // Configurar bloque de Paquete Prepago (visible para Admin, Recepción y Laura)
+      const bloquePaq = document.getElementById('solicitudBloquePaquete');
+      const chkPaq = document.getElementById('solicitudChkActivarPaquete');
+      const camposPaq = document.getElementById('solicitudCamposPaquete');
+      const chkCaja = document.getElementById('solicitudPaqRegistrarCaja');
+      const camposCaja = document.getElementById('solicitudPaqCamposCaja');
+
+      if (chkPaq) chkPaq.checked = false;
+      if (camposPaq) camposPaq.classList.add('hidden');
+      if (chkCaja) chkCaja.checked = false;
+      if (camposCaja) camposCaja.classList.add('hidden');
+
+      if (bloquePaq) {
+        if (puedePaquete && cliente) {
+          bloquePaq.classList.remove('hidden');
+
+          const paq = cliente.paqueteActivo || {};
+          const tienePaqActivo = Boolean(paq.activo && paq.sesionesRestantes > 0);
+
+          // Preseleccionar zonas del paquete
+          if (tienePaqActivo && Array.isArray(paq.zonas) && paq.zonas.length > 0) {
+            solicitudZonasState.zonasPaqueteSeleccionadas = [...paq.zonas];
+          } else if (solicitudZonasState.zonasSeleccionadas.length > 0) {
+            solicitudZonasState.zonasPaqueteSeleccionadas = [...solicitudZonasState.zonasSeleccionadas];
+          } else {
+            solicitudZonasState.zonasPaqueteSeleccionadas = ['Bikini Completo', 'Axilas'];
+          }
+
+          // Pre-llenar totales, realizadas y precio
+          const inTot = document.getElementById('solicitudPaqTotales');
+          const inReal = document.getElementById('solicitudPaqRealizadas');
+          const inPrecio = document.getElementById('solicitudPaqPrecio');
+          const inMontoCaja = document.getElementById('solicitudPaqMontoCaja');
+
+          const defTot = tienePaqActivo ? (paq.sesionesTotales || 6) : 6;
+          const defReal = tienePaqActivo
+            ? (paq.sesionesRealizadas != null ? paq.sesionesRealizadas : Math.max(0, defTot - (paq.sesionesRestantes || 0)))
+            : (cita.estado === 'Completada' ? 1 : 0);
+
+          if (inTot) inTot.value = defTot;
+          if (inReal) inReal.value = defReal;
+          if (inPrecio) inPrecio.value = (tienePaqActivo && paq.precioTotalPagado) ? paq.precioTotalPagado : '';
+          if (inMontoCaja) inMontoCaja.value = '';
+
+          // Mostrar estado actual del paquete y contador de sesiones por zona
+          const infoPrevio = document.getElementById('solicitudPaqInfoPrevio');
+          if (infoPrevio) {
+            const cont = cliente.contadorServicios || {};
+            const zonasContEntries = Object.entries(cont)
+              .filter(([k, v]) => k.startsWith('Láser:') && Number(v) > 0)
+              .map(([k, v]) => `<span class="inline-block bg-neutral-100 border border-neutral-300 px-1.5 py-0.5 rounded-xs font-semibold text-[10px]">${k.replace('Láser: ', '')}: #${v}</span>`);
+
+            const estadoPaqHtml = tienePaqActivo
+              ? `<div class="text-purple-900 font-bold">📦 Paquete actual: ${paq.zonas.join(' + ')} (${paq.sesionesRealizadas || 0} realizadas, ${paq.sesionesRestantes} restantes de ${paq.sesionesTotales})</div>`
+              : `<div class="text-neutral-700 font-semibold">📦 Sin paquete activo actualmente${cita.estado === 'Completada' ? ' — Esta sesión ya completada se sugerirá como sesión #1 del paquete.' : '.'}</div>`;
+
+            const zonasContHtml = zonasContEntries.length > 0
+              ? `<div class="flex flex-wrap items-center gap-1 pt-1"><span class="text-neutral-600 font-bold text-[10px]">Sesiones acumuladas por zona:</span> ${zonasContEntries.join(' ')}</div>`
+              : `<div class="text-neutral-500 text-[10px]">Sin sesiones previas registradas por zona aún.</div>`;
+
+            infoPrevio.innerHTML = estadoPaqHtml + zonasContHtml;
+          }
+
+          renderGridPaqueteSolicitud();
+          actualizarResumenPaqueteSolicitud();
+        } else {
+          bloquePaq.classList.add('hidden');
+        }
+      }
+
+      // Renderizar Grid de Selección de zonas de la cita
       renderGridSolicitudZonas();
       actualizarResumenSolicitudZonas();
+      actualizarBotonSubmitSolicitud();
 
       const inputMotivo = document.getElementById('solicitudModalMotivo');
       if (inputMotivo) inputMotivo.value = '';
 
       openModal('modalSolicitudCambioZonas');
+    }
+
+    function onTogglePaqueteEnSolicitud() {
+      const chk = document.getElementById('solicitudChkActivarPaquete');
+      const campos = document.getElementById('solicitudCamposPaquete');
+      if (!chk || !campos) return;
+
+      if (chk.checked) {
+        campos.classList.remove('hidden');
+        renderGridPaqueteSolicitud();
+        actualizarResumenPaqueteSolicitud();
+      } else {
+        campos.classList.add('hidden');
+      }
+      actualizarBotonSubmitSolicitud();
+      lucide.createIcons();
+    }
+
+    function onToggleRegistrarCajaPaqSolicitud() {
+      const chk = document.getElementById('solicitudPaqRegistrarCaja');
+      const campos = document.getElementById('solicitudPaqCamposCaja');
+      if (!chk || !campos) return;
+      if (chk.checked) {
+        campos.classList.remove('hidden');
+        const inPrecio = document.getElementById('solicitudPaqPrecio');
+        const inMonto = document.getElementById('solicitudPaqMontoCaja');
+        if (inMonto && !inMonto.value && inPrecio && inPrecio.value) {
+          inMonto.value = inPrecio.value;
+        }
+      } else {
+        campos.classList.add('hidden');
+      }
+    }
+
+    function renderGridPaqueteSolicitud() {
+      const cont = document.getElementById('solicitudPaqGridZonas');
+      if (!cont) return;
+
+      cont.innerHTML = ZONAS_LASER.map(z => {
+        const sel = solicitudZonasState.zonasPaqueteSeleccionadas.includes(z);
+        return `
+          <label class="flex items-center gap-1.5 p-1.5 border ${sel ? 'bg-purple-100 border-purple-500 text-purple-950 font-bold' : 'bg-neutral-50 border-brand-border text-neutral-700'} rounded-xs cursor-pointer text-[11px] select-none hover:bg-purple-50">
+            <input type="checkbox" ${sel ? 'checked' : ''} onchange="toggleZonaPaqueteSolicitud('${z}')" class="accent-purple-700 w-3.5 h-3.5 cursor-pointer">
+            <span class="truncate">${z}</span>
+          </label>
+        `;
+      }).join('');
+    }
+
+    function toggleZonaPaqueteSolicitud(zona) {
+      if (solicitudZonasState.zonasPaqueteSeleccionadas.includes(zona)) {
+        solicitudZonasState.zonasPaqueteSeleccionadas = solicitudZonasState.zonasPaqueteSeleccionadas.filter(z => z !== zona);
+      } else {
+        solicitudZonasState.zonasPaqueteSeleccionadas.push(zona);
+      }
+      renderGridPaqueteSolicitud();
+    }
+
+    function copiarZonasCitaAPaqueteSolicitud() {
+      if (solicitudZonasState.zonasSeleccionadas.length === 0) {
+        alert('No hay zonas seleccionadas en la cita arriba.');
+        return;
+      }
+      solicitudZonasState.zonasPaqueteSeleccionadas = [...solicitudZonasState.zonasSeleccionadas];
+      renderGridPaqueteSolicitud();
+    }
+
+    function ajustarPaqSolicitud(campo, delta) {
+      const inTot = document.getElementById('solicitudPaqTotales');
+      const inReal = document.getElementById('solicitudPaqRealizadas');
+      if (!inTot || !inReal) return;
+
+      if (campo === 'totales') {
+        let v = Math.max(1, Math.min(30, (Number(inTot.value) || 6) + delta));
+        inTot.value = v;
+        if (Number(inReal.value) > v) inReal.value = v;
+      } else {
+        const maxTot = Math.max(1, Number(inTot.value) || 6);
+        let v = Math.max(0, Math.min(maxTot, (Number(inReal.value) || 0) + delta));
+        inReal.value = v;
+      }
+      actualizarResumenPaqueteSolicitud();
+    }
+
+    function actualizarResumenPaqueteSolicitud() {
+      const inTot = document.getElementById('solicitudPaqTotales');
+      const inReal = document.getElementById('solicitudPaqRealizadas');
+      const badge = document.getElementById('solicitudPaqRestantesBadge');
+      const nota = document.getElementById('solicitudPaqNotaRealizadas');
+
+      const tot = Math.max(1, Number(inTot?.value) || 6);
+      let real = Math.max(0, Number(inReal?.value) || 0);
+      if (real > tot) {
+        real = tot;
+        if (inReal) inReal.value = real;
+      }
+      const rest = Math.max(0, tot - real);
+
+      if (badge) badge.textContent = `Restan ${rest} de ${tot}`;
+      if (nota) {
+        if (real > 0) {
+          nota.textContent = `Se descuentan ${real} sesión(es) ya hecha(s). Sus contadores por zona se mantienen intactos y seguirán sumando.`;
+        } else {
+          nota.textContent = `Paquete completo disponible (${rest} sesiones). Las sesiones por zona seguirán sumando en cada cita.`;
+        }
+      }
+    }
+
+    function actualizarBotonSubmitSolicitud() {
+      const btnTxt = document.getElementById('solicitudModalBtnTxt');
+      if (!btnTxt) return;
+
+      const session = obtenerSesion();
+      const esAdmin = session && session.rol === 'admin';
+      const puedePaquete = puedeGestionarPaqueteUI(session);
+      const activarPaq = puedePaquete && Boolean(document.getElementById('solicitudChkActivarPaquete')?.checked);
+      const agregadas = solicitudZonasState.zonasSeleccionadas.filter(z => !solicitudZonasState.zonasOriginales.includes(z));
+      const removidas = solicitudZonasState.zonasOriginales.filter(z => !solicitudZonasState.zonasSeleccionadas.includes(z));
+      const hayCambioZonas = agregadas.length > 0 || removidas.length > 0;
+
+      if (activarPaq && hayCambioZonas) {
+        btnTxt.textContent = esAdmin ? 'Guardar Zonas y Activar Paquete' : 'Activar Paquete y Solicitar Zonas';
+      } else if (activarPaq) {
+        btnTxt.textContent = 'Guardar y Activar Paquete';
+      } else {
+        btnTxt.textContent = esAdmin ? 'Guardar y Autorizar Cambio' : 'Enviar Solicitud al Admin';
+      }
     }
 
     function renderGridSolicitudZonas() {
@@ -10838,18 +11145,21 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
       }
       renderGridSolicitudZonas();
       actualizarResumenSolicitudZonas();
+      actualizarBotonSubmitSolicitud();
     }
 
     function limpiarZonasSolicitud() {
       solicitudZonasState.zonasSeleccionadas = [];
       renderGridSolicitudZonas();
       actualizarResumenSolicitudZonas();
+      actualizarBotonSubmitSolicitud();
     }
 
     function restaurarZonasSolicitudOriginales() {
       solicitudZonasState.zonasSeleccionadas = [...solicitudZonasState.zonasOriginales];
       renderGridSolicitudZonas();
       actualizarResumenSolicitudZonas();
+      actualizarBotonSubmitSolicitud();
     }
 
     function actualizarResumenSolicitudZonas() {
@@ -10890,12 +11200,34 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
     async function enviarSolicitudCambioZonas() {
       if (!solicitudZonasState.citaId) return;
 
+      const session = obtenerSesion();
+      const puedePaquete = puedeGestionarPaqueteUI(session);
+      const activarPaq = puedePaquete && Boolean(document.getElementById('solicitudChkActivarPaquete')?.checked);
+
       const agregadas = solicitudZonasState.zonasSeleccionadas.filter(z => !solicitudZonasState.zonasOriginales.includes(z));
       const removidas = solicitudZonasState.zonasOriginales.filter(z => !solicitudZonasState.zonasSeleccionadas.includes(z));
+      const hayCambioZonas = agregadas.length > 0 || removidas.length > 0;
 
-      if (agregadas.length === 0 && removidas.length === 0) {
-        alert('Debes agregar o modificar al menos una zona para enviar la solicitud.');
+      if (!hayCambioZonas && !activarPaq) {
+        alert('Debes modificar al menos una zona o marcar la opción de adquirir/actualizar un Paquete Prepago.');
         return;
+      }
+
+      if (activarPaq) {
+        if (!solicitudZonasState.cliente || !solicitudZonasState.cliente._id) {
+          alert('No se encontró la ficha de la clienta para asignar el paquete.');
+          return;
+        }
+        if (solicitudZonasState.zonasPaqueteSeleccionadas.length === 0) {
+          alert('⚠️ Selecciona al menos una zona para el paquete prepago.');
+          return;
+        }
+        const regCaja = Boolean(document.getElementById('solicitudPaqRegistrarCaja')?.checked);
+        const montoCaja = Number(document.getElementById('solicitudPaqMontoCaja')?.value || 0);
+        if (regCaja && montoCaja <= 0) {
+          alert('⚠️ Ingresa un monto mayor a $0 para registrar el pago del paquete en Caja, o desmarca la opción de registrar en Caja.');
+          return;
+        }
       }
 
       const motivo = (document.getElementById('solicitudModalMotivo')?.value || '').trim();
@@ -10903,34 +11235,81 @@ SMTP_FROM="HOME STHETIC" &lt;tucorreo@gmail.com&gt;</pre>
       if (btn) { btn.disabled = true; btn.textContent = 'Procesando...'; }
 
       try {
-        const res = await fetch('/api/solicitudes-cambio-zonas', {
-          method: 'POST',
-          headers: authHeaders(),
-          body: JSON.stringify({
-            citaId: solicitudZonasState.citaId,
-            zonasNuevas: solicitudZonasState.zonasSeleccionadas,
-            motivo
-          })
-        });
+        const mensajes = [];
 
-        const data = await res.json();
-        if (data.success) {
-          closeModal('modalSolicitudCambioZonas');
-          await cargarDatosServidor();
-          if (data.autoAprobado) {
-            alert('✓ Cambio de zonas autorizado y aplicado exitosamente.');
-          } else {
-            alert('✓ ¡Solicitud enviada al Administrador! Se notificó al Administrador para su debida autorización.');
+        // 1. Si se marcó adquirir/actualizar Paquete Prepago, aplicarlo directamente (Admin / Recepción / Laura)
+        if (activarPaq) {
+          const sTot = Math.max(1, Number(document.getElementById('solicitudPaqTotales')?.value) || 6);
+          const sReal = Math.max(0, Math.min(sTot, Number(document.getElementById('solicitudPaqRealizadas')?.value) || 0));
+          const sRest = Math.max(0, sTot - sReal);
+          const precio = Number(document.getElementById('solicitudPaqPrecio')?.value || 0);
+          const registrarVentaCaja = Boolean(document.getElementById('solicitudPaqRegistrarCaja')?.checked);
+          const valorCobroCaja = registrarVentaCaja ? Number(document.getElementById('solicitudPaqMontoCaja')?.value || 0) : 0;
+          const metodoPago = document.getElementById('solicitudPaqMetodoCaja')?.value || 'Efectivo';
+
+          const resPaq = await fetch(`/api/clientes/${solicitudZonasState.cliente._id}/paquete`, {
+            method: 'PUT',
+            headers: authHeaders(),
+            body: JSON.stringify({
+              activo: sRest > 0,
+              nombre: `Paquete ${solicitudZonasState.zonasPaqueteSeleccionadas.join(' + ')} (${sTot} ses.)`,
+              zonas: solicitudZonasState.zonasPaqueteSeleccionadas,
+              sesionesTotales: sTot,
+              sesionesRealizadas: sReal,
+              sesionesRestantes: sRest,
+              precioTotalPagado: precio,
+              citaId: solicitudZonasState.citaId,
+              registrarVentaCaja,
+              valorCobroCaja,
+              metodoPago
+            })
+          });
+
+          const dataPaq = await resPaq.json();
+          if (!dataPaq.success) {
+            alert('Error al guardar paquete: ' + (dataPaq.error || 'No se pudo activar el paquete.'));
+            return;
           }
-        } else {
-          alert('Error: ' + (data.error || 'No se pudo procesar la solicitud'));
+
+          mensajes.push(`📦 ¡Paquete Prepago actualizado para ${solicitudZonasState.cliente.nombre}! (${sReal} realizada(s), restan ${sRest} de ${sTot} sesiones). Sus sesiones acumuladas por zona se conservan y seguirán sumando automáticamente.${dataPaq.venta ? `\n💰 Pago registrado en Caja: ${formatMoney(dataPaq.venta.valor)} (${dataPaq.venta.metodo}).` : ''}`);
         }
+
+        // 2. Si además hubo cambio de zonas en la cita, procesarlo normalmente
+        if (hayCambioZonas) {
+          const res = await fetch('/api/solicitudes-cambio-zonas', {
+            method: 'POST',
+            headers: authHeaders(),
+            body: JSON.stringify({
+              citaId: solicitudZonasState.citaId,
+              zonasNuevas: solicitudZonasState.zonasSeleccionadas,
+              motivo
+            })
+          });
+
+          const data = await res.json();
+          if (!data.success) {
+            alert('Error en cambio de zonas: ' + (data.error || 'No se pudo procesar la solicitud'));
+            await cargarDatosServidor();
+            return;
+          }
+
+          if (data.autoAprobado) {
+            mensajes.push('✓ Cambio de zonas autorizado y aplicado exitosamente.');
+          } else {
+            mensajes.push('🔔 Solicitud de cambio de zonas enviada al Administrador para su autorización.');
+          }
+        }
+
+        closeModal('modalSolicitudCambioZonas');
+        await cargarDatosServidor();
+        alert(mensajes.join('\n\n'));
       } catch (err) {
         alert('Error de conexión: ' + err.message);
       } finally {
         if (btn) {
           btn.disabled = false;
           btn.innerHTML = '<i data-lucide="send" class="w-4 h-4"></i> <span id="solicitudModalBtnTxt">Enviar Solicitud al Admin</span>';
+          actualizarBotonSubmitSolicitud();
           lucide.createIcons();
         }
       }
