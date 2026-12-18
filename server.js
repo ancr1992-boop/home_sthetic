@@ -2459,12 +2459,26 @@ app.post('/api/nomina', async (req, res) => {
 
     console.log(`✓ Pago de nómina registrado: ${nuevoPago.colaboradorNombre} - Total: $${nuevoPago.totalPagado} (${nuevoPago.periodoTexto})`);
 
+    let correoInfo = null;
+    if (enviarCorreo) {
+      if (!nuevoPago.correo) {
+        correoInfo = { enviado: false, correo: '', motivo: 'sin_correo', error: 'Sin correo registrado' };
+      } else if (correoResultado.ok) {
+        correoInfo = { enviado: true, correo: nuevoPago.correo, motivo: 'enviado' };
+      } else if (correoResultado.notConfigured) {
+        correoInfo = { enviado: false, correo: nuevoPago.correo, motivo: 'smtp_no_configurado', error: correoResultado.error };
+      } else {
+        correoInfo = { enviado: false, correo: nuevoPago.correo, motivo: 'error_smtp', error: correoResultado.error };
+      }
+    }
+
     res.json({
       success: true,
       mensaje: `Nómina registrada exitosamente para ${nuevoPago.colaboradorNombre}. Total pagado: $${nuevoPago.totalPagado.toLocaleString('es-CO')}`,
       pago: nuevoPago,
       gasto: gastoCreado,
-      correoResultado
+      correoResultado,
+      correo: correoInfo
     });
   } catch (error) {
     console.error('Error al registrar pago de nómina:', error);
@@ -2486,8 +2500,13 @@ app.post('/api/nomina/:id/reenviar-correo', async (req, res) => {
       return res.status(404).json({ success: false, error: 'Registro de nómina no encontrado.' });
     }
 
+    if (req.body && req.body.correo && String(req.body.correo).trim()) {
+      pago.correo = String(req.body.correo).trim().toLowerCase();
+      await pago.save();
+    }
+
     if (!pago.correo) {
-      return res.status(400).json({ success: false, error: 'Este pago no tiene registrado un correo electrónico destinatario.' });
+      return res.status(400).json({ success: false, enviado: false, motivo: 'sin_correo', error: 'Este pago no tiene registrado un correo electrónico destinatario.' });
     }
 
     const resultado = await enviarCorreoComprobanteNomina(pago);
@@ -2496,11 +2515,18 @@ app.post('/api/nomina/:id/reenviar-correo', async (req, res) => {
       pago.fechaEnvioCorreo = new Date().toISOString();
       pago.errorEnvioCorreo = '';
       await pago.save();
-      return res.json({ success: true, mensaje: `Comprobante enviado exitosamente a ${pago.correo}.` });
+      return res.json({ success: true, enviado: true, correo: pago.correo, mensaje: `Comprobante enviado exitosamente a ${pago.correo}.` });
     } else {
       pago.errorEnvioCorreo = resultado.error || 'Error de envío';
       await pago.save();
-      return res.status(400).json({ success: false, error: resultado.error, notConfigured: resultado.notConfigured });
+      return res.status(400).json({
+        success: false,
+        enviado: false,
+        correo: pago.correo,
+        motivo: resultado.notConfigured ? 'smtp_no_configurado' : 'error_smtp',
+        error: resultado.error,
+        notConfigured: resultado.notConfigured
+      });
     }
   } catch (error) {
     console.error('Error al reenviar comprobante:', error);
@@ -2540,7 +2566,7 @@ app.delete('/api/nomina/:id', async (req, res) => {
 app.post('/api/operarias', async (req, res) => {
   try {
     const authUser = await getAuthUser(req);
-    if (authUser && authUser.rol !== 'admin') {
+    if (!authUser || authUser.rol !== 'admin') {
       return res.status(403).json({ success: false, error: 'Solo el Administrador puede gestionar el equipo de operarias.' });
     }
 
@@ -2581,7 +2607,7 @@ app.post('/api/operarias', async (req, res) => {
 app.delete('/api/operarias/:id', async (req, res) => {
   try {
     const authUser = await getAuthUser(req);
-    if (authUser && authUser.rol !== 'admin') {
+    if (!authUser || authUser.rol !== 'admin') {
       return res.status(403).json({ success: false, error: 'Solo el Administrador puede eliminar operarias.' });
     }
 
@@ -2600,7 +2626,7 @@ app.delete('/api/operarias/:id', async (req, res) => {
 app.post('/api/servicios', async (req, res) => {
   try {
     const authUser = await getAuthUser(req);
-    if (authUser && authUser.rol !== 'admin') {
+    if (!authUser || authUser.rol !== 'admin') {
       return res.status(403).json({ success: false, error: 'Acceso denegado: El perfil Recepcionista NO tiene permisos para modificar precios o crear servicios. Solo el Administrador puede hacerlo.' });
     }
 
@@ -2627,7 +2653,7 @@ app.post('/api/servicios', async (req, res) => {
 app.delete('/api/servicios/:id', async (req, res) => {
   try {
     const authUser = await getAuthUser(req);
-    if (authUser && authUser.rol !== 'admin') {
+    if (!authUser || authUser.rol !== 'admin') {
       return res.status(403).json({ success: false, error: 'Acceso denegado: Solo el Administrador puede eliminar o modificar tratamientos y precios.' });
     }
 
@@ -2780,13 +2806,16 @@ try {
 
 // Exportar colecciones completas a objeto
 async function exportarTodaLaBaseDeDatos() {
-  const [clientes, citas, ventas, gastos, config, usuarios] = await Promise.all([
+  const [clientes, citas, ventas, gastos, config, usuarios, trabajadores, nominas, solicitudesZonas] = await Promise.all([
     Client.find().lean(),
     Appointment.find().lean(),
     Sale.find().lean(),
     Expense.find().lean(),
     Config.findOne({ key: 'main_config' }).lean(),
-    User.find().select('-password').lean()
+    User.find().select('-password').lean(),
+    Worker.find().lean(),
+    PayrollPayment.find().lean(),
+    ZoneChangeRequest.find().lean()
   ]);
 
   const now = new Date();
@@ -2796,7 +2825,7 @@ async function exportarTodaLaBaseDeDatos() {
 
   return {
     sistema: 'HOME STHETIC CLINIC',
-    version: '1.0.0',
+    version: '1.1.0',
     generadoEn: fechaISO,
     fechaLocal,
     horaLocal,
@@ -2806,7 +2835,10 @@ async function exportarTodaLaBaseDeDatos() {
       citas: (citas || []).length,
       ventas: (ventas || []).length,
       gastos: (gastos || []).length,
-      usuarios: (usuarios || []).length
+      usuarios: (usuarios || []).length,
+      trabajadores: (trabajadores || []).length,
+      nominas: (nominas || []).length,
+      solicitudesZonas: (solicitudesZonas || []).length
     },
     data: {
       config: config || {},
@@ -2814,7 +2846,10 @@ async function exportarTodaLaBaseDeDatos() {
       citas: citas || [],
       ventas: ventas || [],
       gastos: gastos || [],
-      usuarios: usuarios || []
+      usuarios: usuarios || [],
+      trabajadores: trabajadores || [],
+      nominas: nominas || [],
+      solicitudesZonas: solicitudesZonas || []
     }
   };
 }
@@ -2950,7 +2985,7 @@ async function verificarYRecuperarBackupPendiente() {
 app.get('/api/backup/descargar', async (req, res) => {
   try {
     const authUser = await getAuthUser(req);
-    if (authUser && authUser.rol !== 'admin') {
+    if (!authUser || authUser.rol !== 'admin') {
       return res.status(403).json({ success: false, error: 'Solo el Administrador puede descargar la copia de seguridad.' });
     }
     const backup = await exportarTodaLaBaseDeDatos();
@@ -2969,7 +3004,7 @@ app.get('/api/backup/descargar', async (req, res) => {
 app.post('/api/backup/generar', async (req, res) => {
   try {
     const authUser = await getAuthUser(req);
-    if (authUser && authUser.rol !== 'admin') {
+    if (!authUser || authUser.rol !== 'admin') {
       return res.status(403).json({ success: false, error: 'Solo el Administrador puede generar copias de seguridad.' });
     }
     const resultado = await guardarBackupEnDisco('manual_admin');
@@ -2984,7 +3019,7 @@ app.post('/api/backup/generar', async (req, res) => {
 app.get('/api/backup/listar', async (req, res) => {
   try {
     const authUser = await getAuthUser(req);
-    if (authUser && authUser.rol !== 'admin') {
+    if (!authUser || authUser.rol !== 'admin') {
       return res.status(403).json({ success: false, error: 'Acceso denegado.' });
     }
     if (!fs.existsSync(BACKUPS_DIR)) {
@@ -3013,7 +3048,7 @@ app.get('/api/backup/listar', async (req, res) => {
 app.get('/api/backup/archivo/:filename', async (req, res) => {
   try {
     const authUser = await getAuthUser(req);
-    if (authUser && authUser.rol !== 'admin') {
+    if (!authUser || authUser.rol !== 'admin') {
       return res.status(403).json({ success: false, error: 'Acceso denegado.' });
     }
     const safeName = path.basename(req.params.filename);
@@ -3032,7 +3067,7 @@ app.get('/api/backup/archivo/:filename', async (req, res) => {
 app.post('/api/backup/abrir-carpeta', async (req, res) => {
   try {
     const authUser = await getAuthUser(req);
-    if (authUser && authUser.rol !== 'admin') {
+    if (!authUser || authUser.rol !== 'admin') {
       return res.status(403).json({ success: false, error: 'Acceso denegado.' });
     }
     const targetDir = fs.existsSync(USER_DOCS_BACKUPS_DIR) ? USER_DOCS_BACKUPS_DIR : BACKUPS_DIR;
